@@ -101,11 +101,6 @@ sudo groupadd ydb
 sudo useradd ydb -g ydb
 sudo usermod -aG disk ydb
 
-sudo mkdir -pv /opt/ydb/cfg
-become yes
-unarchive src=../../binaries/ydbd-certified-stable-26-2-1-ent-9-stable-linux-amd64.tar.xz dest=/opt/ydb/versions/26.2.1.ent.9_cert extra_opts=--strip-components=1
-sudo ln -s /opt/ydb/versions/26.2.1.ent.9_cert/bin /opt/ydb/bin
-
 sudo parted /dev/vdb mklabel gpt -s
 sudo parted /dev/vdc mklabel gpt -s
 sudo parted /dev/vdd mklabel gpt -s
@@ -124,7 +119,37 @@ sudo ls -l /dev/disk/by-partlabel
 sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_01
 sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_02
 sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_03
+```
+
+## Signing configuration
+
+```bash
+# sed -i '$d' config.yaml
+openssl cms -sign -binary -in config1.yaml -signer ../CA/adminCert.pem -inkey ../CA/adminKey.key -outform DER -nodetach -out config1.cms
+openssl base64 -A -in config1.cms -out config1.cms.b64
+printf '# signature %s\n' "$(cat config1.cms.b64)" >> config1.yaml
+```
+
+## Deploying files
+
+```text
+sudo mkdir -pv /opt/ydb/cfg
 
 become yes
+
+unarchive src=../../binaries/ydbd-certified-stable-26-2-1-ent-9-stable-linux-amd64.tar.xz dest=/opt/ydb/versions/26.2.1.ent.9_cert extra_opts=--strip-components=1
+sudo ln -s /opt/ydb/versions/26.2.1.ent.9_cert/bin /opt/ydb/bin
+sudo chown -R root:bin /opt/ydb
+
 copy src=config1.yaml dest=/opt/ydb/cfg/config.yaml owner=ydb group=ydb mode=0644
+
+file path=/opt/ydb/certs state=directory owner=ydb group=ydb mode=0755
+copy src="../CA/nodes/{{ inventory_hostname }}/node.crt" dest=/opt/ydb/certs/node.crt owner=ydb group=ydb mode=0644
+copy src="../CA/nodes/{{ inventory_hostname }}/node.key" dest=/opt/ydb/certs/node.key owner=ydb group=ydb mode=0600
+copy src="../CA/nodes/{{ inventory_hostname }}/web.pem" dest=/opt/ydb/certs/web.pem owner=ydb group=ydb mode=0600
+copy src=../CA/ca.crt dest=/opt/ydb/certs/ca.crt owner=ydb group=ydb mode=0644
+
+copy src=ydbd-storage.service dest=/etc/systemd/system/ydbd-storage.service owner=root group=bin mode=0644
+sudo systemctl daemon-reload
+sudo systemctl enable ydbd-storage.service
 ```

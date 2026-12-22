@@ -1,0 +1,214 @@
+static_erasure: mirror-3-dc
+
+host_configs:
+- drive:
+  - path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+    type: SSD
+  - path: /dev/disk/by-partlabel/ydb_disk_ssd_02
+    type: SSD
+  - path: /dev/disk/by-partlabel/ydb_disk_ssd_03
+    type: SSD
+  host_config_id: 1
+
+hosts:
+    - host: ydb-1.ru-central1.internal
+      host_config_id: 1
+      node_id: 1
+      walle_location:
+        body: '1'
+        data_center: 'zone_a'
+        rack: '1'
+    - host: ydb-2.ru-central1.internal
+      host_config_id: 1
+      node_id: 2
+      walle_location:
+        body: '2'
+        data_center: 'zone_b'
+        rack: '2'
+    - host: ydb-3.ru-central1.internal
+      host_config_id: 1
+      node_id: 3
+      walle_location:
+        body: '3'
+        data_center: 'zone_c'
+        rack: '3'
+    - host: ydb-4.ru-central1.internal
+      host_config_id: 1
+      node_id: 4
+      walle_location:
+        body: '4'
+        data_center: 'zone_a'
+        rack: '4'
+    - host: ydb-5.ru-central1.internal
+      host_config_id: 1
+      node_id: 5
+      walle_location:
+        body: '5'
+        data_center: 'zone_b'
+        rack: '5'
+    - host: ydb-6.ru-central1.internal
+      host_config_id: 1
+      node_id: 6
+      walle_location:
+        body: '6'
+        data_center: 'zone_c'
+        rack: '6'
+    - host: ydb-7.ru-central1.internal
+      host_config_id: 1
+      node_id: 7
+      walle_location:
+        body: '7'
+        data_center: 'zone_a'
+        rack: '7'
+    - host: ydb-8.ru-central1.internal
+      host_config_id: 1
+      node_id: 8
+      walle_location:
+        body: '8'
+        data_center: 'zone_b'
+        rack: '8'
+    - host: ydb-9.ru-central1.internal
+      host_config_id: 1
+      node_id: 9
+      walle_location:
+        body: '9'
+        data_center: 'zone_c'
+        rack: '9'
+
+domains_config:
+  domain:
+  - name: fstek1
+    storage_pool_types:
+    - kind: ssd
+      pool_config:
+        box_id: 1
+        erasure_species: mirror-3-dc
+        kind: ssd
+        pdisk_filter:
+        - property:
+          - type: SSD
+        vdisk_kind: Default
+  state_storage:
+  - ring:
+      node: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+      nto_select: 9
+    ssid: 1
+  security_config:
+    enforce_user_token_requirement: true
+    monitoring_allowed_sids:
+    - "root"
+    - "clusteradmins@cert"
+    - "ADMINS"
+    - "DATABASE-ADMINS"
+    administration_allowed_sids:
+    - "root"
+    - "clusteradmins@cert"
+    - "ADMINS"
+    - "DATABASE-ADMINS"
+    viewer_allowed_sids:
+    - "root"
+    - "clusteradmins@cert"
+    - "ADMINS"
+    - "DATABASE-ADMINS"
+    register_dynamic_node_allowed_sids:
+    - databaseNodes@cert
+    - root@builtin
+
+auth_config:
+  domain_login_only: true
+  login_token_expire_time: 8760
+
+blob_storage_config:
+    service_set:
+      groups:
+      - erasure_species: mirror-3-dc
+        rings:
+        - fail_domains:
+          - vdisk_locations:
+            - node_id: 1
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+          - vdisk_locations:
+            - node_id: 4
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+          - vdisk_locations:
+            - node_id: 7
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+        - fail_domains:
+          - vdisk_locations:
+            - node_id: 2
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+          - vdisk_locations:
+            - node_id: 5
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+          - vdisk_locations:
+            - node_id: 8
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+        - fail_domains:
+          - vdisk_locations:
+            - node_id: 3
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+          - vdisk_locations:
+            - node_id: 6
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+          - vdisk_locations:
+            - node_id: 9
+              path: /dev/disk/by-partlabel/ydb_disk_ssd_01
+              pdisk_category: SSD
+
+channel_profile_config:
+  profile:
+  - channel:
+    - erasure_species: mirror-3-dc
+      pdisk_category: 0
+      storage_pool_kind: ssd
+    - erasure_species: mirror-3-dc
+      pdisk_category: 0
+      storage_pool_kind: ssd
+    - erasure_species: mirror-3-dc
+      pdisk_category: 0
+      storage_pool_kind: ssd
+    profile_id: 0
+
+interconnect_config:
+  start_tcp: true
+  encryption_mode: REQUIRED
+  path_to_certificate_file: "/opt/ydb/certs/node.crt"
+  path_to_private_key_file: "/opt/ydb/certs/node.key"
+  path_to_ca_file: "/opt/ydb/certs/ca.crt"
+
+grpc_config:
+  cert: "/opt/ydb/certs/node.crt"
+  key: "/opt/ydb/certs/node.key"
+  ca: "/opt/ydb/certs/ca.crt"
+  services_enabled:
+  - legacy
+
+client_certificate_authorization:
+  request_client_certificate: true
+  client_certificate_definitions:
+    - member_groups: ["databaseNodes@cert"]
+      subject_terms:
+      - short_name: "O"
+        values: ["YDB"]
+      - short_name: "OU"
+        values: ["Nodes"]
+    - member_groups: ["clusteradmins@cert"]
+      subject_terms:
+      - short_name: "O"
+        values: ["YDB"]
+      - short_name: "OU"
+        values: ["ClusterAdmin"]
+
+storage_config_generation: 0
+actor_system_config:
+  cpu_count: 2
+  node_type: STORAGE
+  use_auto_config: true

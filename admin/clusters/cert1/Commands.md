@@ -1,0 +1,130 @@
+# Cluster installation commands
+
+## Preparation
+
+Basic directories:
+
+```bash
+mkdir -pv Installer/fstek1/binaries
+mkdir -pv Installer/fstek1/CA
+mkdir -pv Installer/fstek1/deploy
+```
+
+Python dependencies:
+
+```bash
+cd Installer
+python3 -m venv venv
+. ./venv/bin/activate
+pip3 install -U pip
+pip3 install 'ydb[yc]'
+pip3 install "ansible-core>=2.11,<2.19"
+```
+
+Hosts file:
+
+```bash
+for x in `seq 1 10`; do echo "ydb-${x}.ru-central1.internal ansible_user=yc-user" >>hosts; done
+```
+
+```text
+ydb-1.ru-central1.internal ansible_user=yc-user
+ydb-2.ru-central1.internal ansible_user=yc-user
+ydb-3.ru-central1.internal ansible_user=yc-user
+ydb-4.ru-central1.internal ansible_user=yc-user
+ydb-5.ru-central1.internal ansible_user=yc-user
+ydb-6.ru-central1.internal ansible_user=yc-user
+ydb-7.ru-central1.internal ansible_user=yc-user
+ydb-8.ru-central1.internal ansible_user=yc-user
+ydb-9.ru-central1.internal ansible_user=yc-user
+ydb-10.ru-central1.internal ansible_user=yc-user
+```
+
+## Certificates
+
+### CA and admin key
+
+```bash
+cd ~/Installer/CA
+
+openssl genrsa -out ca.key 4096
+openssl req -x509 -new -key ca.key -sha256 -days 1825 \
+  -subj "/C=RU/O=YDB/OU=ClusterCA/CN=YDB Cluster Root CA" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" -out ca.crt
+chmod 0600 ca.key && chmod 0644 ca.pem
+
+openssl genrsa -out adminKey.key 2048
+openssl req -x509 -new -key adminKey.key -sha256 -days 3650 \
+  -subj "/C=RU/O=YDB/OU=ClusterAdmin/CN=Config Signer" \
+  -addext "basicConstraints=critical,CA:TRUE" -out adminCert.pem
+chmod 0600 adminKey.key && chmod 0644 adminCert.pem
+```
+
+### gen-node.sh
+
+```bash
+#! /bin/bash
+
+NODE="$1"
+if [ -z "${NODE}" ]; then
+  echo "USAGE: $0 nodename.domain.ru"
+  exit 1
+fi
+
+mkdir -pv nodes/${NODE}
+openssl genrsa -out nodes/${NODE}/node.key 2048
+openssl req -new -key nodes/${NODE}/node.key -subj "/C=RU/O=YDB/OU=Nodes/CN=${NODE}" -out nodes/${NODE}/node.csr
+printf 'subjectAltName=DNS:'${NODE}',IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\nkeyUsage=digitalSignature,keyEncipherment\nbasicConstraints=CA:FALSE\n' > nodes/${NODE}/node.ext
+openssl x509 -req -in nodes/${NODE}/node.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 -sha256 -extfile nodes/${NODE}/node.ext -out nodes/${NODE}/node.crt
+cat nodes/${NODE}/node.crt nodes/${NODE}/node.key > nodes/${NODE}/web.pem
+```
+
+### Node keys and certs
+
+```bash
+for x in `seq 1 10`; do ./gen-node.sh ydb-${x}.ru-central1.internal; done
+```
+
+## Host preparation
+
+```bash
+ansible-console -i hosts -f 50
+```
+
+```text
+sudo apt-get update
+sudo apt-get full-upgrade -y
+sudo apt-get install -y mc jq logrotate lsof libaio1t64 wget
+
+sudo groupadd ydb
+sudo useradd ydb -g ydb
+sudo usermod -aG disk ydb
+
+sudo mkdir -pv /opt/ydb/cfg
+become yes
+unarchive src=../../binaries/ydbd-certified-stable-26-2-1-ent-9-stable-linux-amd64.tar.xz dest=/opt/ydb/versions/26.2.1.ent.9_cert extra_opts=--strip-components=1
+sudo ln -s /opt/ydb/versions/26.2.1.ent.9_cert/bin /opt/ydb/bin
+
+sudo parted /dev/vdb mklabel gpt -s
+sudo parted /dev/vdc mklabel gpt -s
+sudo parted /dev/vdd mklabel gpt -s
+
+sudo parted -a optimal /dev/vdb mkpart primary '0%' '100%'
+sudo parted -a optimal /dev/vdc mkpart primary '0%' '100%'
+sudo parted -a optimal /dev/vdd mkpart primary '0%' '100%'
+
+sudo parted /dev/vdb name 1 ydb_disk_01
+sudo parted /dev/vdc name 1 ydb_disk_02
+sudo parted /dev/vdd name 1 ydb_disk_03
+
+sudo partprobe
+sudo ls -l /dev/disk/by-partlabel
+
+sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_01
+sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_02
+sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_03
+
+become yes
+copy src=config1.yaml dest=/opt/ydb/cfg/config.yaml owner=ydb group=ydb mode=0644
+```

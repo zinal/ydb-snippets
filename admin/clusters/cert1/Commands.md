@@ -123,6 +123,8 @@ sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_
 
 ## Signing configuration
 
+Signing:
+
 ```bash
 # sed -i '$d' config.yaml
 openssl cms -sign -binary -in config1.yaml -signer ../CA/adminCert.pem -inkey ../CA/adminKey.key -outform DER -nodetach -out config1.cms
@@ -130,12 +132,22 @@ openssl base64 -A -in config1.cms -out config1.cms.b64
 printf '# signature %s\n' "$(cat config1.cms.b64)" >> config1.yaml
 ```
 
+Verification:
+
+```bash
+openssl cms -verify -binary -inform DER -in config1.cms -CAfile ../CA/adminCert.pem -out extracted.yaml
+head -n -1 config.yaml | diff - extracted.yaml && echo "SIGNATURE OK"
+```
+
 ## Deploying files
 
 ```text
-sudo mkdir -pv /opt/ydb/cfg
-
 become yes
+
+sudo mkdir -pv /etc/ssl/certs/ydb
+copy src=../CA/adminCert.pem dest=/etc/ssl/certs/ydb/admin.pem owner=root group=root mode=0644
+
+sudo mkdir -pv /opt/ydb/cfg
 
 unarchive src=../../binaries/ydbd-certified-stable-26-2-1-ent-9-stable-linux-amd64.tar.xz dest=/opt/ydb/versions/26.2.1.ent.9_cert extra_opts=--strip-components=1
 sudo ln -s /opt/ydb/versions/26.2.1.ent.9_cert/bin /opt/ydb/bin

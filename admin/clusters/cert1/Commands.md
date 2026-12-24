@@ -165,3 +165,47 @@ copy src=ydbd-storage.service dest=/etc/systemd/system/ydbd-storage.service owne
 sudo systemctl daemon-reload
 sudo systemctl enable ydbd-storage.service
 ```
+
+## Initialize storage
+
+```bash
+ydbd --ca-file ../CA/ca.crt --client-cert-file ../CA/admin-client.crt --client-cert-key-file ../CA/admin-client.key \
+    -s grpcs://ydb-1.ru-central1.internal:2135 \
+    admin blobstorage config init --yaml-file config1.yaml
+```
+
+Set root password
+
+```bash
+ydb --ca-file ../CA/ca.crt \
+  --client-cert-file ../CA/admin-client.crt \
+  --client-cert-key-file ../CA/admin-client.key \
+  -e grpcs://ydb-1.ru-central1.internal:2135 -d /fstek1
+
+YQL> ALTER USER root PASSWORD "P@$$w0rd+"
+```
+
+## Create database
+
+```bash
+ydbd --ca-file ../CA/ca.crt --client-cert-file ../CA/admin-client.crt --client-cert-key-file ../CA/admin-client.key \
+    -s grpcs://ydb-1.ru-central1.internal:2135 \
+    admin database '/fstek1/db1' create ssd:2
+```
+
+## Log collection
+
+```bash
+mkdir -p logs/storage
+
+for i in $(seq 1 9); do
+  h="ydb-${i}.ru-central1.internal"
+  echo "=== $h ==="
+  ssh -o BatchMode=yes "yc-user@${h}" \
+    "sudo journalctl -u ydbd-storage --since '2 hours ago' --no-pager -o short-iso" \
+    > "logs/storage/${h}.journal.log"
+  ssh -o BatchMode=yes "yc-user@${h}" \
+    "sudo systemctl status ydbd-storage --no-pager -l" \
+    > "logs/storage/${h}.status.txt"
+done
+```

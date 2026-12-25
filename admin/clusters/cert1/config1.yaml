@@ -114,6 +114,7 @@ domains_config:
     ssid: 1
   security_config:
     enforce_user_token_requirement: true
+    hide_authentication_failure_reasons: false # debug setting ONLY
     monitoring_allowed_sids:
     - "root"
     - "clusteradmins@cert"

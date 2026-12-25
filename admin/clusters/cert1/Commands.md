@@ -160,6 +160,14 @@ sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_
 
 sudo systemctl enable ydbd-storage.service
 sudo systemctl start ydbd-storage.service
+# sudo systemctl stop ydbd-storage.service
+
+copy src=ydbd-db1-a.service dest=/etc/systemd/system/ydbd-db1-a.service owner=root group=bin mode=0644
+sudo systemctl daemon-reload
+
+sudo systemctl enable ydbd-db1-a.service
+sudo systemctl start ydbd-db1-a.service
+# sudo systemctl stop ydbd-db1-a.service
 ```
 
 ## Initialize storage
@@ -173,21 +181,53 @@ ydbd --ca-file ../CA/ca.crt --client-cert-file ../CA/admin-client.crt --client-c
 Set root password
 
 ```bash
-ydb --ca-file ../CA/ca.crt \
+touch ~/empty
+
+ydb --profile-file ~/empty --ca-file ../CA/ca.crt \
   --client-cert-file ../CA/admin-client.crt \
   --client-cert-key-file ../CA/admin-client.key \
   -e grpcs://ydb-1.ru-central1.internal:2135 -d /fstek1
 
 YQL> ALTER USER root PASSWORD "P@$$w0rd+";
-YQL> GRANT ALL ON `/fstek1` TO `C=RU,O=YDB,OU=ClusterAdmin,CN=cli-admin@cert`;
+YQL> ALTER USER root LOGIN ;
 ```
+
+Grant cert-admin cluster-wide permissions
+
+```bash
+ydb --ca-file ../CA/ca.crt -e grpcs://ydb-1.ru-central1.internal:2135 -d /fstek1 --user root
+
+YQL> GRANT ALL ON `/fstek1` TO `clusteradmins@cert`;
+```
+
+## Disk activation
+
+```bash
+ydb --profile-file ~/empty --ca-file ../CA/ca.crt \
+  -e grpcs://ydb-1.ru-central1.internal:2135 -d /fstek1 --user root \
+  auth get-token -f >ydbtoken
+
+alias dstool="ydb-dstool --ca-file ../CA/ca.crt --token-file ydbtoken -e grpcs://ydb-1.ru-central1.internal:2135"
+dstool pdisk list
+
+dstool cluster balance
+```
+
 
 ## Create database
 
 ```bash
-ydbd --ca-file ../CA/ca.crt --client-cert-file ../CA/admin-client.crt --client-cert-key-file ../CA/admin-client.key \
+ydbd --ca-file ../CA/ca.crt \
+    --client-cert-file ../CA/admin-client.crt \
+    --client-cert-key-file ../CA/admin-client.key \
     -s grpcs://ydb-1.ru-central1.internal:2135 \
-    admin database '/fstek1/db1' create ssd:2
+    admin database '/fstek1/db1' create ssd:7
+
+ydb --ca-file ../CA/ca.crt \
+  --client-cert-file ../CA/admin-client.crt \
+  --client-cert-key-file ../CA/admin-client.key \
+  -e grpcs://ydb-1.ru-central1.internal:2135 -d /fstek1 \
+  admin config replace -f dynconf1.yaml
 ```
 
 ## Log collection
@@ -195,7 +235,7 @@ ydbd --ca-file ../CA/ca.crt --client-cert-file ../CA/admin-client.crt --client-c
 ```bash
 mkdir -p logs/storage
 
-for i in $(seq 1 9); do
+for i in $(seq 1 12); do
   h="ydb-${i}.ru-central1.internal"
   echo "=== $h ==="
   ssh -o BatchMode=yes "yc-user@${h}" \
@@ -205,4 +245,21 @@ for i in $(seq 1 9); do
     "sudo systemctl status ydbd-storage --no-pager -l" \
     > "logs/storage/${h}.status.txt"
 done
+
+tar cf - logs/storage | xz -v >logs-storage-0.tar.xz
+rm -rf logs
+# https://storage.yandexcloud.net/
+s3cmd put logs-storage-0.tar.xz s3://yc-data-tools-1/temp/2026-12-25/logs-storage-0.tar.xz
+```
+
+## Test data
+
+```sql
+CREATE USER test1 PASSWORD "P@$$w0rd+";
+GRANT ALL ON `/fstek1/db1` TO test1;
+```
+
+```bash
+ydb workload tpcc -p tpcc100 init -w 100
+ydb workload tpcc -p tpcc100 import -w 100
 ```

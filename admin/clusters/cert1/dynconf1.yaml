@@ -1,0 +1,72 @@
+metadata:
+  kind: MainConfig
+  cluster: ""
+  version: 0
+
+config:
+  yaml_config_enabled: true
+
+  actor_system_config:
+    use_auto_config: true
+    node_type: STORAGE
+    cpu_count: 2
+
+  interconnect_config:
+    start_tcp: true
+    encryption_mode: REQUIRED
+    path_to_certificate_file: "/opt/ydb/certs/node.crt"
+    path_to_private_key_file: "/opt/ydb/certs/node.key"
+    path_to_ca_file: "/opt/ydb/certs/ca.crt"
+
+  table_profiles_config:
+    table_profiles:
+    - name: default
+      compaction_policy: default
+      execution_policy: default
+      partitioning_policy: default
+      storage_policy: default
+      replication_policy: default
+      caching_policy: default
+    compaction_policies:
+    - name: default
+    execution_policies:
+    - name: default
+    partitioning_policies:
+    - name: default
+      auto_split: true
+      auto_merge: true
+      size_to_split: 2147483648
+    storage_policies:
+    - name: default
+      column_families:
+      - storage_config:
+          sys_log:
+            preferred_pool_kind: ssd
+          log:
+            preferred_pool_kind: ssd
+          data:
+            preferred_pool_kind: ssd
+    replication_policies:
+    - name: default
+    caching_policies:
+    - name: default
+
+allowed_labels:
+  node_id:
+    type: string
+  host:
+    type: string
+  tenant:
+    type: string
+  dynamic:
+    type: string
+
+selector_config:
+  - description: "Database node settings"
+    selector:
+      dynamic: true
+    config:
+      actor_system_config:
+        cpu_count: 4
+        node_type: COMPUTE
+        use_auto_config: true

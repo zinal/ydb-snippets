@@ -24,20 +24,12 @@ pip3 install "ansible-core>=2.11,<2.19"
 Hosts file:
 
 ```bash
-for x in `seq 1 10`; do echo "ydb-${x}.ru-central1.internal ansible_user=yc-user" >>hosts; done
-```
+for x in `seq 1 12`; do ssh yc-user@ydb-${x}.ru-central1.internal hostname -f; done
+ssh yc-user@ydb-db1-1.ru-central1.internal hostname -f
 
-```text
-ydb-1.ru-central1.internal ansible_user=yc-user
-ydb-2.ru-central1.internal ansible_user=yc-user
-ydb-3.ru-central1.internal ansible_user=yc-user
-ydb-4.ru-central1.internal ansible_user=yc-user
-ydb-5.ru-central1.internal ansible_user=yc-user
-ydb-6.ru-central1.internal ansible_user=yc-user
-ydb-7.ru-central1.internal ansible_user=yc-user
-ydb-8.ru-central1.internal ansible_user=yc-user
-ydb-9.ru-central1.internal ansible_user=yc-user
-ydb-10.ru-central1.internal ansible_user=yc-user
+rm -f inv-all
+for x in `seq 1 12`; do echo "ydb-${x}.ru-central1.internal ansible_user=yc-user" >>inv-all; done
+echo "ydb-db1-1.ru-central1.internal ansible_user=yc-user" >>inv-all
 ```
 
 ## Certificates
@@ -83,13 +75,14 @@ cat nodes/${NODE}/node.crt nodes/${NODE}/node.key > nodes/${NODE}/web.pem
 ### Node keys and certs
 
 ```bash
-for x in `seq 1 10`; do ./gen-node.sh ydb-${x}.ru-central1.internal; done
+for x in `seq 1 12`; do ./gen-node.sh ydb-${x}.ru-central1.internal; done
+./gen-node.sh ydb-db1-1.ru-central1.internal
 ```
 
 ## Host preparation
 
 ```bash
-ansible-console -i hosts -f 50
+ansible-console -i inv-all -f 50
 ```
 
 ```text
@@ -115,10 +108,6 @@ sudo parted /dev/vdd name 1 ydb_disk_03
 
 sudo partprobe
 sudo ls -l /dev/disk/by-partlabel
-
-sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_01
-sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_02
-sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_03
 ```
 
 ## Signing configuration
@@ -148,12 +137,13 @@ sudo mkdir -pv /etc/ssl/certs/ydb
 copy src=../CA/adminCert.pem dest=/etc/ssl/certs/ydb/admin.pem owner=root group=root mode=0644
 
 sudo mkdir -pv /opt/ydb/cfg
+sudo mkdir -pv /opt/ydb/versions/26.2.1.ent.9_cert
 
 unarchive src=../../binaries/ydbd-certified-stable-26-2-1-ent-9-stable-linux-amd64.tar.xz dest=/opt/ydb/versions/26.2.1.ent.9_cert extra_opts=--strip-components=1
 sudo ln -s /opt/ydb/versions/26.2.1.ent.9_cert/bin /opt/ydb/bin
 sudo chown -R root:bin /opt/ydb
 
-copy src=config1.yaml dest=/opt/ydb/cfg/config.yaml owner=ydb group=ydb mode=0644
+copy src=config1.yaml dest=/opt/ydb/cfg/config.yaml owner=root group=ydb mode=0640
 
 file path=/opt/ydb/certs state=directory owner=ydb group=ydb mode=0755
 copy src="../CA/nodes/{{ inventory_hostname }}/node.crt" dest=/opt/ydb/certs/node.crt owner=ydb group=ydb mode=0644
@@ -163,7 +153,13 @@ copy src=../CA/ca.crt dest=/opt/ydb/certs/ca.crt owner=ydb group=ydb mode=0644
 
 copy src=ydbd-storage.service dest=/etc/systemd/system/ydbd-storage.service owner=root group=bin mode=0644
 sudo systemctl daemon-reload
+
+sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_01
+sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_02
+sudo /opt/ydb/bin/ydbd admin bs disk obliterate /dev/disk/by-partlabel/ydb_disk_03
+
 sudo systemctl enable ydbd-storage.service
+sudo systemctl start ydbd-storage.service
 ```
 
 ## Initialize storage
@@ -182,7 +178,8 @@ ydb --ca-file ../CA/ca.crt \
   --client-cert-key-file ../CA/admin-client.key \
   -e grpcs://ydb-1.ru-central1.internal:2135 -d /fstek1
 
-YQL> ALTER USER root PASSWORD "P@$$w0rd+"
+YQL> ALTER USER root PASSWORD "P@$$w0rd+";
+YQL> GRANT ALL ON `/fstek1` TO `C=RU,O=YDB,OU=ClusterAdmin,CN=cli-admin@cert`;
 ```
 
 ## Create database

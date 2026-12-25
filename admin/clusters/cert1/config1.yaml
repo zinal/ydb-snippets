@@ -6,8 +6,6 @@ host_configs:
     type: SSD
   - path: /dev/disk/by-partlabel/ydb_disk_02
     type: SSD
-  - path: /dev/disk/by-partlabel/ydb_disk_03
-    type: SSD
   host_config_id: 1
 
 hosts:
@@ -74,6 +72,27 @@ hosts:
         body: '9'
         data_center: 'zone_c'
         rack: '9'
+    - host: ydb-10.ru-central1.internal
+      host_config_id: 1
+      node_id: 10
+      walle_location:
+        body: '1'
+        data_center: 'zone_a'
+        rack: '10'
+    - host: ydb-11.ru-central1.internal
+      host_config_id: 1
+      node_id: 11
+      walle_location:
+        body: '1'
+        data_center: 'zone_b'
+        rack: '11'
+    - host: ydb-12.ru-central1.internal
+      host_config_id: 1
+      node_id: 12
+      walle_location:
+        body: '1'
+        data_center: 'zone_c'
+        rack: '12'
 
 domains_config:
   domain:

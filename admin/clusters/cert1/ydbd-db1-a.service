@@ -1,0 +1,41 @@
+[Unit]
+Description=YDB dynamic node / db1 / a
+StartLimitInterval=10
+StartLimitBurst=15
+After=network-online.target rc-local.service ydb-transparent-hugepages.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ydb
+UMask=077
+PermissionsStartOnly=true
+Environment=LD_LIBRARY_PATH=/opt/ydb/lib
+ExecStart=/opt/ydb/bin/ydbd server \
+    --yaml-config  /opt/ydb/cfg/config.yaml \
+    --grpcs-port 2136 \
+    --ic-port 19002 \
+    --mon-port 8766 \
+    --tenant /fstek1/db1 \
+    --data-center zone_c \
+    --grpc-ca /opt/ydb/certs/ca.crt \
+    --ca /opt/ydb/certs/ca.crt \
+    --mon-cert /opt/ydb/certs/web.pem \
+    --grpc-cert /opt/ydb/certs/node.crt \
+    --grpc-key /opt/ydb/certs/node.key \
+    --node-broker-use-tls true \
+    --node-broker grpcs://ydb-1.ru-central1.internal:2135 \
+    --node-broker grpcs://ydb-2.ru-central1.internal:2135 \
+    --node-broker grpcs://ydb-3.ru-central1.internal:2135
+
+LimitNOFILE=65536
+LimitCORE=0
+LimitMEMLOCK=32212254720
+Restart=always
+RestartSec=1
+SyslogIdentifier=ydbd
+SyslogFacility=daemon
+SyslogLevel=err
+
+[Install]
+WantedBy=multi-user.target
